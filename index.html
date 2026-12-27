@@ -35,7 +35,10 @@ button{font:inherit;font-weight:700;color:#fff;border:2px solid #fff8;background
 .net{display:flex;gap:6px;width:min(340px,100%)}
 .net button{flex:1;padding:12px;background:#7b3fe4}
 #code{width:110px;text-align:center;border-radius:12px;border:2px solid #fff8;background:#0007;color:#fff;font-size:16px;user-select:text;-webkit-user-select:text;touch-action:auto}
-#menu{overflow-y:auto}
+#menu{overflow-y:auto;justify-content:safe center}
+#rotate{display:none;position:fixed;inset:0;z-index:9;background:#05070d;align-items:center;justify-content:center;text-align:center;font-size:28px}
+@media (orientation:portrait){#rotate{display:flex}}
+@media (max-height:500px){#menu{gap:8px;padding:10px}#menu h1{font-size:24px}#lens{bottom:auto;top:44px}#shopbtn{bottom:auto;top:100px}}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -55,6 +58,7 @@ button{font:inherit;font-weight:700;color:#fff;border:2px solid #fff8;background
 <button id="shopbtn">🛒 الشوب</button>
 <div id="shop" hidden><div id="shead"><b id="cash"></b><button id="close">رجوع</button></div><div id="tabs"></div><div id="items"></div></div>
 <button id="lens">🔭 وسّع</button>
+<div id="rotate">📱↻<br>دوّر الموبايل بالعرض</div>
 <div id="menu">
   <div class="net"><button id="host">🌐 أنشئ غرفة</button><input id="code" inputmode="numeric" maxlength="4" placeholder="رمز الغرفة"><button id="join">ادخل</button></div>
   <b id="net"></b>
@@ -108,8 +112,9 @@ const idx=n=>Math.max(0,GUNS.findIndex(x=>x.name===n));
 let W,H,F,gun=idx(equipped),ammo,drones=[],sparks=[],hp,score,wave,playing=false,held=false,last=0,prev=0,reloading=0,flash=0,hurt=0,audio;
 let droneModel,shown={},front=true,center=0,noCam=false,renderer,scene,cam3,gunScene,gunCam,guns=[],flashMesh,sensor=null,dragYaw=0,dragPitch=0,drag=null;
 
-function resize(){const d=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);F=Math.max(W,H)/2/Math.tan(38*Math.PI/180);if(renderer)fit()}
-addEventListener('resize',resize);resize();
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);F=Math.max(W,H)/2/Math.tan(38*Math.PI/180);if(renderer)fit()}
+const again=()=>{resize();setTimeout(resize,300);setTimeout(resize,900)};
+addEventListener('resize',again);addEventListener('orientationchange',again);document.addEventListener('fullscreenchange',again);resize();
 
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function basis(){
@@ -316,8 +321,8 @@ function gunModel(){
 }
 function init3D(){
  if(renderer||!window.THREE)return !!renderer;
- try{renderer=new THREE.WebGLRenderer({canvas:$('gl'),alpha:true,antialias:devicePixelRatio<2.5,powerPreference:'high-performance'})}catch(e){return false}
- renderer.setPixelRatio(1);renderer.autoClear=false;
+ try{renderer=new THREE.WebGLRenderer({canvas:$('gl'),alpha:true,antialias:true,powerPreference:'high-performance'})}catch(e){return false}
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.autoClear=false;
  scene=new THREE.Scene();gunScene=new THREE.Scene();lights(scene);lights(gunScene);droneModel=makeDrone();
  cam3=new THREE.PerspectiveCamera(60,1,.1,100);gunCam=new THREE.PerspectiveCamera(55,1,.05,10);
  flashMesh=new THREE.Mesh(new THREE.SphereGeometry(.07,12,10),glow(0xffffff));gunScene.add(flashMesh);
@@ -351,6 +356,7 @@ async function openCam(video){
  const st=await navigator.mediaDevices.getUserMedia({video,audio:false});
  $('cam').srcObject=st;
  const tr=st.getVideoTracks()[0],z=tr.getCapabilities?.().zoom;
+ try{if(tr.getCapabilities?.().focusMode?.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
  if(z)try{await tr.applyConstraints({advanced:[{zoom:z.min}]})}catch(e){}
 }
 async function nextLens(){
@@ -491,13 +497,14 @@ async function joinRoom(){
 async function setup(){
  if(!init3D()){$('msg').textContent='الرسوم الثلاثية ما تحمّلت. تأكد من النت وحدّث الصفحة.';return false}
  try{const el=document.documentElement;await(el.requestFullscreen||el.webkitRequestFullscreen)?.call(el)}catch(e){}
+ try{await screen.orientation.lock('landscape')}catch(e){}
  audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();
  const DOE=window.DeviceOrientationEvent;
  try{if(DOE&&DOE.requestPermission)await DOE.requestPermission()}catch(e){}
  try{const perm=await window.claude?.use('permissions');await perm?.request(['camera','motion'])}catch(e){}
  addEventListener('deviceorientation',onTilt);
  if(!$('cam').srcObject){
-  try{await openCam({facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}})}
+  try{await openCam({facingMode:'environment',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}})}
   catch(e){if(!noCam){noCam=true;$('msg').textContent='الكاميرا ما متاحة هنا. افتح الرابط بمتصفح Chrome أو Safari (مو داخل تطبيق Claude) واسمح بالكاميرا. أو اختار الطور مرة ثانية وجرّبها بدون كاميرا، واسحب بإصبعك حتى تصوّب.';return false}}
  }
  await new Promise(r=>setTimeout(r,400));
